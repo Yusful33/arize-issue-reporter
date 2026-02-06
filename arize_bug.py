@@ -172,7 +172,7 @@ GITHUB_REPO = "Arize-ai/arize"
 ISSUE_TYPES = {
     "bug": {
         "prefix": "[Bug]",
-        "label": "bug",
+        "label": "bug 🐛",
         "prompt_context": "a bug report",
     },
     "feature": {
@@ -367,48 +367,13 @@ def interactive_mode() -> dict:
 
 
 @click.command()
-@click.argument("summary", required=False)
-@click.option("--url", "-u", help="Arize platform URL where issue occurred")
-@click.option("--space-id", "-s", help="Space ID where issue occurred")
-@click.option("--type", "-t", "issue_type", type=click.Choice(["bug", "feature"]), default="bug", help="Issue type: bug or feature request")
-@click.option("--customer", "-c", help="Customer name/identifier if customer-related")
-@click.option("--expected", "-e", help="What you expected to happen (for bugs)")
-@click.option("--actual", "-a", help="What actually happened (for bugs)")
-@click.option("--screenshot", "--image", "screenshots", multiple=True, help="Path to screenshot image (can be used multiple times)")
-@click.option("--clipboard", "-p", is_flag=True, help="Paste screenshot from clipboard")
-@click.option("--recording", "--video", "recordings", multiple=True, help="URL to Loom/Zoom recording (can be used multiple times)")
-@click.option("--labels", "-l", multiple=True, help="Additional GitHub labels")
 @click.option("--dry-run", is_flag=True, help="Preview the issue without creating it")
-@click.option("--interactive", "-i", is_flag=True, help="Interactive mode with prompts")
-def main(
-    summary: str | None,
-    url: str | None,
-    space_id: str | None,
-    issue_type: str,
-    customer: str | None,
-    expected: str | None,
-    actual: str | None,
-    screenshots: tuple[str, ...],
-    clipboard: bool,
-    recordings: tuple[str, ...],
-    labels: tuple[str, ...],
-    dry_run: bool,
-    interactive: bool,
-):
+def main(dry_run: bool):
     """
     Create a GitHub issue for the Arize platform.
     
-    SUMMARY is a brief description of the bug or feature request.
-    
-    Examples:
-    
-        arize-bug "Traces don't load" --url "https://app.arize.com/..." --space-id "abc123"
-        
-        arize-bug "Add export to PDF" --type feature --url "..." --space-id "..."
-        
-        arize-bug "Dashboard broken" --url "..." --space-id "..." --customer "acme-corp"
-        
-        arize-bug --interactive
+    Launches interactive mode to guide you through creating a well-structured
+    bug report or feature request.
     """
     # Check for API key
     if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -417,34 +382,18 @@ def main(
             "Set it with: export ANTHROPIC_API_KEY='your-key'"
         )
     
-    # Interactive mode
-    if interactive:
-        data = interactive_mode()
-        summary = data["summary"]
-        url = data["url"]
-        space_id = data["space_id"]
-        issue_type = data["issue_type"]
-        customer = data["customer"]
-        expected = data["expected"]
-        actual = data["actual"]
-        screenshots = tuple(data.get("screenshots", []))
-        clipboard = data.get("clipboard", False)
-        recordings = tuple(data.get("recordings", []))
-    
-    # Validate required fields
-    if not summary:
-        raise click.ClickException("Summary is required. Provide it as an argument or use --interactive")
-    if not url:
-        raise click.ClickException("--url is required. Provide the Arize platform URL.")
-    
-    # Try to auto-detect space ID from URL if not provided
-    if not space_id and url:
-        space_id = parse_space_id_from_url(url)
-        if space_id:
-            click.echo(f"📍 Space ID auto-detected: {space_id}")
-    
-    if not space_id:
-        raise click.ClickException("--space-id is required (could not auto-detect from URL).")
+    # Run interactive mode
+    data = interactive_mode()
+    summary = data["summary"]
+    url = data["url"]
+    space_id = data["space_id"]
+    issue_type = data["issue_type"]
+    customer = data["customer"]
+    expected = data["expected"]
+    actual = data["actual"]
+    clipboard = data.get("clipboard", False)
+    recordings = tuple(data.get("recordings", []))
+    labels = ()  # No additional labels in interactive mode
     
     # Format with AI
     click.echo("🤖 Generating issue with AI...")
@@ -456,8 +405,8 @@ def main(
     # Process attachments
     attachment_sections = []
     
-    # Combine file screenshots with clipboard screenshot
-    all_screenshots = list(screenshots)
+    # Get clipboard screenshot if user said yes
+    all_screenshots = []
     
     if clipboard:
         click.echo("📋 Getting image from clipboard...")
