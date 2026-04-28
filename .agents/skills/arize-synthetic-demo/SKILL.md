@@ -139,12 +139,14 @@ python ~/.claude/skills/arize-synthetic-demo/scripts/make_notebook.py \
 ```
 
 ```bash
-# Copy bundled with some workspaces (same script interface when present)
+# Some workspaces vendor the full skill folder (same script interface when scripts/ exists)
 python .agents/skills/arize-synthetic-demo/scripts/make_notebook.py \
     --py <output_dir>/generator.py \
     --out <output_dir>/generator.ipynb \
     --project-name "<project_name>"
 ```
+
+If `scripts/make_notebook.py` is missing (Skills repo snapshot has only `SKILL.md`), skip notebook generation or copy the script from the upstream synthetic-data workshop bundle.
 
 This produces a notebook that imports from `generator.py`, runs `--test` first, then a full batch, matching the `banking/`, `telecom/`, `streaming/` style in the upstream repo.
 
