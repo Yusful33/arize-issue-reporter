@@ -251,7 +251,7 @@ def format_issue_with_ai(
     )
     
     message = client.messages.create(
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-4-6",
         max_tokens=1024,
         messages=[
             {"role": "user", "content": prompt}
@@ -278,23 +278,42 @@ def format_issue_with_ai(
     return issue_data
 
 
+def ensure_label_exists(label: str) -> None:
+    """Create the label in the GitHub repo if it doesn't already exist."""
+    check = subprocess.run(
+        ["gh", "label", "list", "--repo", GITHUB_REPO, "--search", label, "--json", "name"],
+        capture_output=True, text=True,
+    )
+    if check.returncode == 0:
+        existing = [entry["name"] for entry in json.loads(check.stdout or "[]")]
+        if label in existing:
+            return
+    subprocess.run(
+        ["gh", "label", "create", label, "--repo", GITHUB_REPO, "--color", "ededed"],
+        capture_output=True, text=True,
+    )
+
+
 def create_github_issue(title: str, body: str, labels: tuple[str, ...]) -> str:
     """Create a GitHub issue using the gh CLI and return the issue URL."""
+    for label in labels:
+        ensure_label_exists(label)
+
     cmd = [
         "gh", "issue", "create",
         "--repo", GITHUB_REPO,
         "--title", title,
         "--body", body,
     ]
-    
+
     for label in labels:
         cmd.extend(["--label", label])
-    
+
     result = subprocess.run(cmd, capture_output=True, text=True)
-    
+
     if result.returncode != 0:
         raise click.ClickException(f"Failed to create GitHub issue: {result.stderr}")
-    
+
     # gh issue create outputs the issue URL
     return result.stdout.strip()
 
