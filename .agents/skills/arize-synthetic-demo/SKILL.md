@@ -23,12 +23,12 @@ Also invoke proactively if the user mentions needing data for an Arize project, 
 **Required (always confirm via AskQuestion if missing)**
 1. `company_name` — e.g. "Acme Bank"
 2. `industry_or_use_case` — free-text, e.g. "retail banking fraud triage agent" or "insurance claims adjudication"
-3. `framework` — one of: `openai` | `anthropic` | `bedrock` | `vertex` | `adk` | `langchain` | `langgraph` | `crewai` | `generic` (see note below for AutoGen / other agent frameworks)
+3. `framework` — one of: `openai` | `anthropic` | `bedrock` | `vertex` | `adk` | `langchain` | `langgraph` | `crewai` | `generic`
 4. `agent_architecture` — one of: `single_agent` | `multi_agent_coordinator` | `retrieval_pipeline` | `rag_rerank` | `guarded_rag`
 5. `num_traces` — default 500; typical demo range 100–2000
 6. `output_dir` — where the generated demo lives. Always confirm explicitly so the user knows where files land. Suggested default: `~/arize-repos/<company_slug>_<use_case_slug>/`
 
-**Framework note:** For **Microsoft AutoGen AgentChat**, **Mastra**, or similar where the catalog enum does not list the stack, choose **`generic`** for snippet wiring if templates are provider-agnostic, or **`openai`** when synthetic spans must carry OpenAI-shaped `llm.*` attributes and the demo uses an OpenAI-compatible backend.
+**Framework note:** For **Microsoft AutoGen AgentChat** or similar agent frameworks not listed above, choose **`generic`** for provider-agnostic snippets, or **`openai`** when synthetic spans must carry OpenAI-shaped `llm.*` attributes and the demo uses an OpenAI-compatible backend.
 
 **Optional (use sensible defaults if omitted)**
 - `tools` — list of 3–8 tool names + 1-line descriptions
@@ -72,7 +72,7 @@ Before scaffolding, compose the content the demo will use. Do this in your head 
 - **Domain jargon** — table names, KPIs, product names, personas — so traces feel real
 - **Failure vocabulary** — error types, timeout messages, access-denied phrasing the industry would use
 - **Multi-agent ground truth (routing / supervisor demos)** — Establish how “correct” routing is defined:
-  - **Synthetic generator (`QUERY_BANK`):** Add explicit columns such as `expected_specialist`, `expected_agent`, or `scenario` **per row**. Values are **human-curated** labels aligned with evaluator rails — they are **not** inferred at emission time unless you intentionally duplicate the same logic from a router module for parity testing.
+  - **Synthetic generator (`QUERY_BANK`):** Add explicit columns such as `expected_specialist`, `expected_agent`, or `scenario` **per row**. Values are **human-curated** labels aligned with evaluator rails; they are **not** inferred at emission time unless you intentionally duplicate router logic for parity testing.
   - **Live instrumented runs:** Implement one reusable **`expected_*_for_query(user_text)`** (keyword rules, classifier, etc.) so ground-truth routing is reproducible and comparable to trace metadata / evaluators.
 
 This step is critical. Generic queries like "tell me about my account" produce forgettable demos. Use the specific vertical's language.
@@ -128,25 +128,14 @@ The snippet wires up five things automatically:
 If the user opted out (`with_dataset_and_experiments=False`) skip this step and remove the marker comment from `generator.py`.
 
 ### Step 5 — Build the notebook
-Run the local helper (path depends on install — use whichever exists):
+Run the local helper:
 
 ```bash
-# Typical Claude plugin / skills checkout
 python ~/.claude/skills/arize-synthetic-demo/scripts/make_notebook.py \
     --py <output_dir>/generator.py \
     --out <output_dir>/generator.ipynb \
     --project-name "<project_name>"
 ```
-
-```bash
-# Some workspaces vendor the full skill folder (same script interface when scripts/ exists)
-python .agents/skills/arize-synthetic-demo/scripts/make_notebook.py \
-    --py <output_dir>/generator.py \
-    --out <output_dir>/generator.ipynb \
-    --project-name "<project_name>"
-```
-
-If `scripts/make_notebook.py` is missing (Skills repo snapshot has only `SKILL.md`), skip notebook generation or copy the script from the upstream synthetic-data workshop bundle.
 
 This produces a notebook that imports from `generator.py`, runs `--test` first, then a full batch, matching the `banking/`, `telecom/`, `streaming/` style in the upstream repo.
 
@@ -186,11 +175,11 @@ Tell the user:
   - **Experiment compare** — pick two experiments and walk through per-example output diffs and reviewer-style explanations
   - **Prompt Hub + Playground** — open `<prompt_name>`, toggle between v1.0 and v2.0, attach `<dataset_name>`; the `user_input` column auto-binds to the `{user_input}` variable and the SA can iterate on prompt changes with real eval data
 - How to regenerate with different counts, scenarios, or models (`--build-experiments --upload --dataset-id <existing_id>` re-uses the same dataset; `--build-prompts --upload` re-registers prompts)
-- Point them at **Arize trace UX conventions** (below) so the **Traces** table Output column and LLM drill-down stay reviewer-friendly.
+- The **Arize trace UX conventions** below so the **Traces** table **Output** column and LLM drill-down stay reviewer-friendly.
 
 ## Arize trace UX conventions (required)
 
-Follow these when emitting synthetic spans or reviewing generated demos — they mirror real AX product expectations (multi-agent demos included):
+Follow these when emitting synthetic spans or reviewing generated demos:
 
 1. **Root / session CHAIN `output.value`** — Set this to the **final substantive outcome**: user-visible answer text, runbook conclusion, or closing assistant narrative that resolves the session. **Do not** use routing/session meta strings here (e.g. “Resolved with specialist alignment”, “Recovered after mis-route”). Encode routing quality, mismatch labels, and scores as **`eval.<name>.<field>`** on the relevant spans (and/or ERROR status where appropriate), or attach **evaluators** / offline eval jobs — not as the sole CHAIN output.
 
@@ -200,7 +189,7 @@ Follow these when emitting synthetic spans or reviewing generated demos — they
 
 ## Guardrails and conventions
 
-- Follow **Arize trace UX conventions** above for CHAIN outputs and LLM span IO — reviewers read the trace list before drilling into eval attributes.
+- Follow **Arize trace UX conventions** above for CHAIN outputs and LLM span IO — reviewers often scan the trace list before drilling into **`eval.*`**.
 - **Always** use `arize>=7,<8` + `arize-otel` (v7 is required for `arize.pandas.logger` eval logging; v8 is a parallel track).
 - **Always** include `session.id`, `latency_ms`, and `llm.prompt_template.{template,version,variables}` on LLM spans so the Arize UI filters "just work".
 - **Always** include at least one failure scenario (span with `Status(StatusCode.ERROR)` + exception event) so red spans appear in the trace tree — demos always look more convincing with some failures.
@@ -243,7 +232,7 @@ python generator.py --full --count 500
 - Filter by `llm.prompt_template.version` to compare v1.0 vs v2.0
 - Filter by `session.id` to see multi-turn conversations
 - Red spans: `<list the failure scenarios included>`
-- **Trace list Output:** Root span shows the **final domain answer** (substantive text). Routing/scenario diagnostics appear under **`eval.*`** — see skill “Arize trace UX conventions”.
+- **Trace list Output:** Root span shows the **final domain answer** (substantive text). Routing/scenario diagnostics belong under **`eval.*`** — see skill section **“Arize trace UX conventions”**.
 
 **Datasets (`<dataset_name>`)** — the 3-column eval set built from the same query bank
 - `user_input` / `prompt_variables` / `expected_output`
@@ -283,7 +272,7 @@ python generator.py --count 1000 --seed 42 --project-name "<project>_v2"
 
 ## File manifest (your reference)
 
-- `SKILL.md` — this file, invocation rules + workflow (workspace copy for repos that vendor skills: `.agents/skills/arize-synthetic-demo/SKILL.md`; Claude plugin checkout may mirror under `~/.claude/skills/arize-synthetic-demo/`)
+- `SKILL.md` — this file, invocation rules + workflow
 - `references/approach.md` — high-level tour of the upstream repo
 - `references/openinference.md` — attribute cheat sheet
 - `references/frameworks.md` — per-provider LLM attrs
